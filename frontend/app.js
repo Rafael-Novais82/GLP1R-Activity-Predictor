@@ -28,28 +28,6 @@ console.log('App.js loaded');
         setTimeout(() => toast.classList.remove('show'), 3500);
     }
 
-    // --- Particles ---
-    function initParticles() {
-        try {
-            const container = document.getElementById('particles');
-            if (!container) return;
-            const colors = ['#6c63ff', '#00d4aa', '#ff6b6b', '#ffd166'];
-            for (let i = 0; i < 30; i++) {
-                const p = document.createElement('div');
-                p.classList.add('particle');
-                const size = Math.random() * 4 + 2;
-                p.style.cssText = `
-                    width:${size}px; height:${size}px;
-                    left:${Math.random()*100}%;
-                    background:${colors[Math.floor(Math.random()*colors.length)]};
-                    animation-duration:${Math.random()*20+15}s;
-                    animation-delay:${Math.random()*10}s;
-                `;
-                container.appendChild(p);
-            }
-        } catch (e) { console.error("Particles failed", e); }
-    }
-
     // --- Status Check ---
     async function checkStatus() {
         const dot = document.getElementById('status-dot');
@@ -196,7 +174,7 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
         const preview = document.getElementById('csv-preview');
         if (preview) {
             preview.style.display = 'block';
-            preview.innerHTML = `<strong style="color:var(--accent-secondary)">✓ ${filename}</strong> — ${csvData.length} compounds loaded<br><br>` +
+            preview.innerHTML = `<strong style="color:var(--color-hit-text)">✓ ${filename}</strong> — ${csvData.length} compounds loaded<br><br>` +
                 csvData.slice(0, 5).map(d => `${d.name}: ${d.smiles}`).join('<br>') +
                 (csvData.length > 5 ? `<br>... and ${csvData.length - 5} more` : '');
         }
@@ -302,12 +280,12 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
                     inactive: totalInactive,
                     invalid: totalInvalid
                 });
-                showToast(`✅ Successfully processed ${processedResults.length} molecules`);
+                showToast(`Processed ${processedResults.length} molecules`);
 
             } catch (err) {
                 console.error(err);
                 if (progressSection) progressSection.style.display = 'none';
-                showToast(`❌ Error: ${err.message}`);
+                showToast(`Error: ${err.message}`);
                 alert("Error: " + err.message);
             } finally {
                 runBtn.disabled = false;
@@ -330,6 +308,7 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
 
         const rs = document.getElementById('results-section');
         if (rs) rs.style.display = 'block';
+        document.getElementById('empty-state')?.remove();
 
         applyFilter('all');
         if (window.Chart) renderChart(allResults);
@@ -345,7 +324,12 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
         const valid = results.filter(r => r.score !== null).slice(0, 50); 
         const labels = valid.map(r => r.name.substring(0, 10));
         const scores = valid.map(r => r.score);
-        const colors = valid.map(r => r.label === 'Active' ? '#00d4aa' : '#ff6b6b');
+        const css = getComputedStyle(document.documentElement);
+        const tok = name => css.getPropertyValue(name).trim();
+        const colors = valid.map(r => r.label === 'Active' ? tok('--color-hit') : tok('--color-miss'));
+        Chart.defaults.color = tok('--color-ink-2');
+        Chart.defaults.borderColor = tok('--color-rule');
+        Chart.defaults.font.family = tok('--font-body');
 
         scoreChart = new Chart(ctx, {
             type: 'bar',
@@ -353,7 +337,7 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
                 labels,
                 datasets: [{ label: 'Score', data: scores, backgroundColor: colors }]
             },
-            options: { responsive: true, maintainAspectRatio: false }
+            options: { responsive: true, maintainAspectRatio: false, animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : undefined }
         });
     }
 
@@ -412,10 +396,10 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
             const score = r.score !== null ? r.score.toFixed(4) : '—';
             const badgeClass = r.label === 'Active' ? 'badge-active' : r.label === 'Inactive' ? 'badge-inactive' : 'badge-invalid';
             return `
-                <tr onclick="window.openMoleculeModal(${start + i})" style="cursor:pointer">
+                <tr tabindex="0" onclick="window.openMoleculeModal(${start + i})" onkeydown="if(event.key==='Enter')window.openMoleculeModal(${start + i})">
                     <td>${start + i + 1}</td>
                     <td>${r.name}</td>
-                    <td>${score}</td>
+                    <td class="td-score">${score}<span class="score-bar${r.label === 'Active' ? ' hit' : ''}" style="--s:${r.score ?? 0}" aria-hidden="true"></span></td>
                     <td><span class="badge ${badgeClass}">${r.label}</span></td>
                     <td>${r.properties?.mw || '—'}</td>
                     <td>${r.properties?.logp || '—'}</td>
@@ -540,7 +524,7 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
                 const a = document.createElement('a');
                 a.href = url; a.download = 'screening_results.csv';
                 a.click();
-            } catch (e) { showToast('❌ Export failed'); }
+            } catch (e) { showToast('Export failed'); }
         };
     }
 
@@ -549,7 +533,7 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
         exportActiveBtn.onclick = async () => {
             const activesOnly = allResults.filter(r => r.label === 'Active');
             if (!activesOnly.length) {
-                showToast('⚠️ No active compounds to export');
+                showToast('No active compounds to export');
                 return;
             }
             try {
@@ -563,12 +547,11 @@ CC(=O)c1ccc(O)cc1, Paracetamol`;
                 const a = document.createElement('a');
                 a.href = url; a.download = 'active_compounds_list.csv';
                 a.click();
-            } catch (e) { showToast('❌ Export failed'); }
+            } catch (e) { showToast('Export failed'); }
         };
     }
 
     // --- Start ---
-    initParticles();
     checkStatus();
     setInterval(checkStatus, 15000);
     // Ensure buttons are correctly enabled after initial load
